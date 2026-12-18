@@ -96,7 +96,42 @@ ENV_EOF
 
 # Home-manager Setup
 setup_home_manager() {
-  home-manager switch
+  local hm_config="$DOTFILES_CONFIG_DIR/home-manager/home.nix"
+  [[ -f "$hm_config" ]] || hm_config="$DOTFILES_DIR/.config/home-manager/home.nix"
+
+  if [[ ! -f "$hm_config" ]]; then
+    log_error "home-manager config not found: $hm_config"
+    return 1
+  fi
+
+  if [[ ! -f "$(dirname "$hm_config")/user.nix" ]]; then
+    log_error "Missing $(dirname "$hm_config")/user.nix"
+    log_error "Run $(dirname "$hm_config")/create-user-nix.sh first, then re-run ./install.sh"
+    return 1
+  fi
+
+  # home-manager resolves its modules from <home-manager> on NIX_PATH, so the
+  # channel must exist even when the home-manager command is already installed.
+  local hm_release
+  hm_release="$(sed -n 's/.*home\.stateVersion = "\([^"]*\)".*/\1/p' "$hm_config" | head -n 1)"
+  hm_release="${hm_release:-25.11}"
+
+  if ! nix-channel --list | grep -q '^home-manager '; then
+    log_info "Adding home-manager channel (release-$hm_release)"
+    nix-channel --add "https://github.com/nix-community/home-manager/archive/release-$hm_release.tar.gz" home-manager
+  fi
+  if ! nix-channel --list | grep -q '^nixpkgs '; then
+    log_info "Adding nixpkgs channel (nixos-$hm_release)"
+    nix-channel --add "https://nixos.org/channels/nixos-$hm_release" nixpkgs
+  fi
+  nix-channel --update
+
+  if ! command -v home-manager >/dev/null 2>&1; then
+    log_info "Installing home-manager"
+    nix-shell '<home-manager>' -A install
+  fi
+
+  home-manager switch -f "$hm_config"
 }
 
 setup_ssh() {
