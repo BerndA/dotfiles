@@ -6,9 +6,25 @@ export LOCALE_ARCHIVE=/usr/lib/locale/locale-archive
 
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-# Load environment variables from XDG config if present
+# Load environment variables from XDG config if present.
+# Files without an extension apply to all shells; files ending with a shell
+# name (e.g. foo.zsh, foo.bash) are only sourced for that shell.
 if [ -d "$XDG_CONFIG_HOME/env.d" ]; then
+  case "${ZSH_VERSION:+zsh}${BASH_VERSION:+bash}" in
+    "") current_shell="${SHELL##*/}" ;;
+    *) current_shell="${ZSH_VERSION:+zsh}${BASH_VERSION:+bash}" ;;
+  esac
   for file in "$XDG_CONFIG_HOME"/env.d/*; do
-    [ -f "$file" ] && . "$file"
+    [ -f "$file" ] || continue
+    name="${file##*/}"
+    case "$name" in
+      *.*)
+        case "$name" in
+          *"$current_shell") . "$file" ;;
+        esac
+        ;;
+      *) . "$file" ;;
+    esac
   done
+  unset current_shell name
 fi
